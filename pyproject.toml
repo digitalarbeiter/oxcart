@@ -1,0 +1,27 @@
+[project]
+name = "oxcart"
+version = "0.1.0"
+description = "OX Office client lib and command line interface"
+readme = "README.md"
+requires-python = ">=3.13"
+license = "GPL-2.0-only"
+dependencies = [
+    "click",
+    "colorful",
+    "pytz",
+    "requests",
+]
+
+[project.urls]
+Homepage = "https://github.com/digitalarbeiter/oxcart"
+
+[project.scripts]
+lameox = "lameox:cli"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["oxcart"]
+package-dir = {"" = "src"}

@@ -1,131 +1,150 @@
 #!/usr/bin/env python3
-import click
-import colorful as cf
+# pylint: disable=no-member,import-error,invalid-name
+"""OpenXchange command line client for contacts and calendar.
+"""
+import codecs
 import datetime
-import json
 import os
 import re
+
+import click
+import colorful as cf
 import pytz
 
 import oxcart
 
 
-def date_time(s):
-    if isinstance(s, datetime.datetime):
-        return s
-    if isinstance(s, datetime.date):
-        return datetime.datetime(s.year, s.month, s.day)
+def clense(s):
+    """ Strip weird characters. TODO: should use unicode? """
+    return "".join(c for c in s if ord(c) < 10000)
+
+
+def date_time(date_time_input):
+    """ Try to convert whatever we get into a datetime. """
+    if isinstance(date_time_input, datetime.datetime):
+        return date_time_input
+    if isinstance(date_time_input, datetime.date):
+        return datetime.datetime(date_time_input.year, date_time_input.month, date_time_input.day)
     try:
-        return datetime.datetime.strptime(s, "%Y-%m-%dT%H:%M")
-    except:
+        return datetime.datetime.strptime(date_time_input, "%Y-%m-%dT%H:%M")
+    except:  # pylint: disable=bare-except
         pass
     try:
-        return datetime.datetime.strptime(s, "%Y-%m-%d %H:%M")
-    except:
+        return datetime.datetime.strptime(date_time_input, "%Y-%m-%d %H:%M")
+    except:  # pylint: disable=bare-except
         pass
-    return datetime.datetime.strptime(s, "%Y-%m-%d")
+    return datetime.datetime.strptime(date_time_input, "%Y-%m-%d")
+
+
+def get_ox_server_params(ctx):
+    """ OpenXchange server params. """
+    return {
+        "base_url": ctx.obj["server"],
+        "debug": ctx.obj["debug"],
+        #"verbose": ctx.obj["verbose"],
+        "username": os.environ.get("OX_USERNAME"),
+        "password": os.environ.get("OX_PASSWORD"),
+    }
 
 
 @click.group()
 @click.option("--debug", is_flag=True)
-@click.option("--server", help="OX server Ajax API URL", default="https://office.mailbox.org/ajax")
+@click.option("--verbose", is_flag=True)
+@click.option("--server", help="OX server Ajax API URL", show_default=True, default="https://office.mailbox.org/ajax")
 @click.pass_context
-def cli(ctx, debug, server):
-    """ OpenExchange (OX) command line client.
-    """
+def cli(ctx, debug, verbose, server):
+    """ OpenExchange (OX) command line client. """
     ctx.ensure_object(dict)
     ctx.obj["debug"] = debug
-    ctx.obj["ox"] = oxcart.OX(
-        server,
-        os.environ.get("OX_USERNAME"),
-        os.environ.get("OX_PASSWORD"),
-        debug=debug,
-    )
+    ctx.obj["verbose"] = verbose
+    ctx.obj["server"] = server
 
 
 @cli.group()
 @click.pass_context
-def calendar(ctx):
-    """ OX Calendar related commands.
-    """
-    pass
+def calendar(ctx):  # pylint: disable=unused-argument
+    """ OX Calendar related commands. """
 
 
 @calendar.command()
-@click.pass_context
-def folders(ctx):
-    """ List all calendar folders.
-    """
-    ox = ctx.obj["ox"]
-    all_folders = ox.folders.all_folders("calendar")
-    click.echo(cf.cyan(f"All calendars:"))
-    for folder in all_folders:
-        click.echo(
-            f"Calendar ID {folder['id']}: {cf.green(folder['title'])} "
-            + json.dumps(folder, indent=4, sort_keys=True)
-        )
-
-
-@calendar.command()
-@click.option("--start", help="start date (default: today)", type=date_time, default=datetime.date.today())
-@click.option("--end", help="end date (default: tomorrow)", type=date_time, default=datetime.date.today()+datetime.timedelta(days=1))
+@click.option(
+    "--start",
+    help="start date (default: today)",
+    type=date_time,
+    default=datetime.date.today(),
+)
+@click.option(
+    "--end",
+    help="end date (default: the following 7 days)",
+    type=date_time,
+    default=datetime.date.today()+datetime.timedelta(days=7),
+) # pylint: disable=redefined-builtin
 @click.pass_context
 def list(ctx, start, end):
-    """ List all calendar appointments between start and end date.
-    """
-    ox = ctx.obj["ox"]
-    click.echo(f"Appointments from {start} to {end}")
-    for appt in ox.calendar.all_(start, end):
-        click.echo(appt)
+    """ List all calendar appointments between start and end date. """
+    with oxcart.Server(**get_ox_server_params(ctx)) as ox:
+        appointments = oxcart.Appointments(
+            ox,
+            start=date_time(start),
+            end=date_time(end),
+        )
+        click.echo(cf.cyan("All calendars:"))
+        for folder_id, cal in sorted(appointments.calendars.items()):
+            click.echo(f"{cf.green(cal)} ({folder_id})")
+        click.echo(f"Appointments from {start} to {end}")
+        for appt in appointments:
+            click.echo(str(appt))
 
 
 @calendar.command()
 @click.option("--pattern", help="appointment title pattern")
-@click.option("--startletter", help="appointment title starting letter")
 @click.pass_context
-def search(ctx, pattern, startletter):
-    """ Search for calendar appointments.
-    """
-    ox = ctx.obj["ox"]
-    if pattern:
+def search(ctx, pattern):
+    """ Search for calendar appointments. """
+    with oxcart.Server(**get_ox_server_params(ctx)) as ox:
+        appointments = oxcart.Appointments(
+            ox,
+            pattern=pattern,
+        )
         click.echo(f"Appointments matching {pattern}")
-        for appt in ox.calendar.search(pattern=pattern):
-            click.echo(appt)
-    else:
-        click.echo(f"Appointments starting with {startletter}")
-        for appt in ox.calendar.search(startletter=startletter):
+        for appt in appointments:
             click.echo(appt)
 
 
 @calendar.command()
-@click.option("--title", help="appointment title", required=True)
-@click.option("--location", help="location of appointment (default: none)")
-@click.option("--notes", help="notes for the appointment (default: none)")
-@click.option("--folder", help="calendar folder for the appointment (default: the one calendar, if it exists)", type=int)
-@click.option("--start", help="start date of the appointment", type=date_time, required=True)
-@click.option("--end", help="end date of the appointment", type=date_time, required=True)
+@click.option("--title", help="appointment title", prompt=True, required=True)
+@click.option("--location", help="location of appointment (default: none)", prompt=True)
+@click.option("--notes", help="notes for the appointment (default: none)", prompt=True)
+@click.option(
+    "--calendar",
+    help="calendar for the appointment (default: the one calendar, if it exists)",
+    type=int,
+    prompt=True,
+)
+@click.option("--start", help="start date of the appointment", type=date_time, required=True, prompt=True)
+@click.option("--end", help="end date of the appointment", type=date_time, required=True, prompt=True)
 @click.pass_context
-def create(ctx, title, start, end, location, notes, folder):
-    """ Create an appointment.
-    """
-    ox = ctx.obj["ox"]
-    timezone = open("/etc/timezone").read().strip()
-    click.echo(f"add appointment {title}")
-    ox.calendar.create(
-        oxcart.OxAppointment(
-            id=None,
-            folder=folder,
-            title=title,
-            start_date=start,
-            end_date=end,
-            timezone=timezone,
-            full_time=False,
-            location=location,
-            note=notes,
-            recurrence=None,
-            raw=None,
+def create(ctx, title, start, end, location, notes, calendar):
+    """ Create an appointment. """
+    with oxcart.Server(**get_ox_server_params(ctx)) as ox:
+        appointments = oxcart.Appointments(
+            ox,
+            pattern="very rare appointment title with no matches (i hope)",
         )
-    )
+        default_calendar = sorted(appointments.calendars.items())[0] # lowest calendar id
+        print("default calendar:", default_calendar)
+        meeting = oxcart.Appointment(
+            calendar=calendar or default_calendar[0],
+            title=title,
+            location=location,
+            notes=notes,
+            start=date_time(start),
+            end=date_time(end),
+            entire_day=False,
+            recurrence=oxcart.OxRecurrence.Once(),
+        )
+        meeting = appointments.add(meeting, allow_conflicts=True)
+    click.echo(f"add appointment {title}")
 
 
 def parse_owa_headers_de_DE(header):
@@ -165,12 +184,12 @@ def paste_owa(ctx, folder, file, locale, list_locales, yes, timezone):
     """
     if list_locales:
         click.echo("Avaliable OWA locales:")
-        for locale in sorted(PARSE_OWA_HEADERS.keys()):
-            click.echo(f"    * {locale}")
+        for loc in sorted(PARSE_OWA_HEADERS.keys()):
+            click.echo(f"    * {loc}")
         return
 
     ox = ctx.obj["ox"]
-    contents = [line for line in file]
+    contents = [clense(line) for line in file]
     header = contents[0].strip()
     title, start_date, end_date, location = PARSE_OWA_HEADERS[locale](header)
     if len(contents) > 1 and contents[1].strip() != "":
@@ -211,7 +230,8 @@ def paste_office365_de(ctx, folder, file, locale, list_locales, yes, timezone):
         "en_US": "Series",
     }
     ox = ctx.obj["ox"]
-    contents = [line.strip() for line in file]
+    contents = [clense(line).strip() for line in file]
+    contents = [line for line in contents if line]
     title = contents[0]
     if locale == "de_DE":
         _weekday, start_day, start_time, end_time = re.match(
@@ -224,9 +244,9 @@ def paste_office365_de(ctx, folder, file, locale, list_locales, yes, timezone):
         # TODO: more date locales; even the German one is weird...
         raise ValueError(f"cannot handle dates for locale {locale}")
     if contents[2] == SERIES[locale]:
-        location = contents[3]
+        location = contents[3] if len(contents) > 3 else "(somewhere)"
     else:
-        location = contents[2]
+        location = contents[2] if len(contents) > 2 else "(somewhere)"
     notes = None
     create_appointment(ox, yes, folder, title, start_date, end_date, timezone, location, notes)
 

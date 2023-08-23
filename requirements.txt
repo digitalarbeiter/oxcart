@@ -1,4 +1,0 @@
-click
-colorful
-pytz
-requests
