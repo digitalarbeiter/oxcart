@@ -646,3 +646,257 @@ class Appointments:
             params={"action": "get", "id": appt_id, "folder": folder_id},
         )
         return Appointment.from_ox(resp)
+
+
+class Address:
+    """ Postal address. """
+    def __init__(self,
+        postfix,
+        *,
+        street=None,
+        country=None,
+        state=None,
+        city=None,
+        postal_code=None,
+    ):
+        self._postfix = postfix if postfix.startswith("_") else f"_{postfix}"
+        self.postal_code = postal_code
+        self.city = city
+        self.country = country
+        self.state = state
+        self.street = street
+
+    def country_abbrev(self):
+        """ Address country abbrev. """
+        if self.country.lower() == "deutschland":
+            return "D"
+        if self.country.lower() == "österreich":
+            return "AT"
+        if self.country.lower() == "schweiz":
+            return "CH"
+        return self.country
+
+    def __str__(self):
+        return f"{self._postfix[1:].title()} Address: {self.street}, {self.country_abbrev()}-{self.postal_code} {self.city}/{self.state}"  # pylint: disable=line-too-long
+
+    def __bool__(self):
+        return bool(self.street or self.country or self.state or self.city or self.postal_code)
+
+    def to_ox(self):
+        """ Convert to internal OpenXchange representation. """
+        if not bool(self):
+            return {}
+        return {
+            f"postal_code{self._postfix}": self.postal_code,
+            f"city{self._postfix}": self.city,
+            f"country{self._postfix}": self.country,
+            f"state{self._postfix}": self.state,
+            f"street{self._postfix}": self.street,
+        }
+
+    @staticmethod
+    def from_ox(resp, postfix):
+        """ Convert from internal OpenXchange representation. """
+        if not postfix.startswith("_"):
+            postfix = f"_{postfix}"
+        return Address(
+            postfix,
+            postal_code=resp.get(f"postal_code{postfix}"),
+            city=resp.get(f"city{postfix}"),
+            country=resp.get(f"country{postfix}"),
+            state=resp.get(f"state{postfix}"),
+            street=resp.get(f"street{postfix}"),
+        )
+
+
+class Contact:  # IIWII, pylint: disable=too-many-instance-attributes
+    """ A Contact. """
+
+    OX_FIELDS = ("addressBusiness", "addressHome", "addressOther", "anniversary", "assistant_name", "birthday", "branches", "business_category", "cellular_telephone1", "cellular_telephone2", "city_business", "city_home", "city_other", "commercial_register", "company", "country_business", "country_home", "country_other", "default_address", "department", "display_name", "distribution_list", "email1", "email2", "email3", "employee_type", "fax_business", "fax_home", "fax_other", "file_as", "first_name", "image1", "image1_content_type", "image1_url", "image_last_modified", "info", "instant_messenger1", "instant_messenger2", "last_name", "manager_name", "marital_status", "mark_as_distributionlist", "nickname", "note", "number_of_children", "number_of_distribution_list", "number_of_employees", "number_of_images", "position", "postal_code_business", "postal_code_home", "postal_code_other", "profession", "room_number", "sales_volume", "second_name", "spouse_name", "state_business", "state_home", "state_other", "street_business", "street_home", "street_other", "suffix", "tax_id", "telephone_assistant", "telephone_business1", "telephone_business2", "telephone_callback", "telephone_car", "telephone_company", "telephone_home1", "telephone_home2", "telephone_ip", "telephone_isdn", "telephone_other", "telephone_pager", "telephone_primary", "telephone_radio", "telephone_telex", "telephone_ttytdd", "title", "uid", "url", "useCount", "user_id", "userfield01", "userfield02", "userfield03", "userfield04", "userfield05", "userfield06", "userfield07", "userfield08", "userfield09", "userfield10", "userfield11", "userfield12", "userfield13", "userfield14", "userfield15", "userfield16", "userfield17", "userfield18", "userfield19", "userfield20", "yomiCompany", "yomiFirstName", "yomiLastName")  # pylint: disable=line-too-long
+
+    def __init__(
+        self,
+        *,
+        id=None,
+        addressbook,
+        first_name,
+        last_name,
+        display_name=None,
+        nickname=None,
+        email=None,
+        cellphone=None,
+        telephone=None,
+        home_address=None,
+        business_address=None,
+        other_address=None,
+        **kwargs,
+    ):  # pylint: disable=redefined-builtin
+        self.id = id
+        self.addressbook = addressbook
+        self.nickname = nickname
+        self.first_name = first_name
+        self.last_name = last_name
+        self.display_name = display_name or f"{first_name} {last_name}"
+        self.home_address = home_address or Address("home")
+        self.business_address = business_address or Address("business")
+        self.other_address = other_address or Address("other")
+        self.email = email
+        self.cellphone = cellphone
+        self.telephone = telephone
+        self._raw_fields = {
+            k: v for k, v in kwargs.items() if k in Contact.OX_FIELDS
+        }
+
+    def __str__(self):
+        result = []
+        result.append(f"{self.last_name}, {self.first_name} (ID: {self.id})")
+        if self.cellphone or self.telephone:
+            result.append(f"Telefon: {self.cellphone or ''} {self.telephone or ''}")
+        if self.home_address:
+            result.append(str(self.home_address))
+        if self.business_address:
+            result.append(str(self.business_address))
+        return "\n".join(result)
+
+    def to_ox(self):
+        """ Convert to internal OpenXchange representation. """
+        ox = {
+            "id": self.id,
+            "folder_id": self.addressbook,
+            "last_name": self.last_name,
+            "first_name": self.first_name,
+            "nickname": self.nickname,
+            "display_name": self.display_name,
+            "email1": self.email,
+            "cellular_telephone1": self.cellphone,
+            "telephone_home1": self.telephone,
+        }
+        ox.update(self._raw_fields)
+        ox.update(self.home_address.to_ox())
+        ox.update(self.business_address.to_ox())
+        ox.update(self.other_address.to_ox())
+        none_keys = {k for k, v in ox.items() if v is None}
+        for k in none_keys:
+            ox.pop(k)
+        return ox
+
+    @staticmethod
+    def from_ox(resp):
+        """ Convert from internal OpenXchange representation. """
+        home_address = Address.from_ox(resp, "home") or None
+        business_address = Address.from_ox(resp, "business") or None
+        other_address = Address.from_ox(resp, "other") or None
+        return Contact(
+            addressbook=resp["folder_id"],
+            email=resp.get("email1"),
+            cellphone=resp.get("cellular_telephone1"),
+            telephone=resp.get("telephone_home1"),
+            home_address=home_address,
+            business_address=business_address,
+            other_address=other_address,
+            **resp,
+        )
+
+
+class Contacts:
+    """ Contacts. """
+    def __init__(self, ox, *, pattern=None, addressbook=None):
+        if bool(pattern) == bool(addressbook):  # functionally an XOR
+            raise ValueError(f"Must specify EITHER addressbook OR pattern but got: {addressbook} and {pattern}") # pylint: disable=line-too-long
+        self.ox = ox
+        self.addressbooks = {}
+        for folder in Folders(ox, type="contacts", access=["public", "private"]):
+            self.addressbooks[int(folder["id"])] = folder["title"]
+        print("ADDRESSBOOKS:", self.addressbooks)
+        self._config = {"addressbook": addressbook, "pattern": pattern}
+        self._contacts = []  # (appointment_id, folder_id) tuples
+        self._ptr = None
+        self.refresh()
+
+    def refresh(self):
+        """ Refresh view on contacts. """
+        if self._config["pattern"]:
+            params = {
+                "action": "search",
+                "columns": "1,20",
+            }
+            data = {
+                "pattern": self._config["pattern"],
+            }
+            self._contacts = list(self.ox.put("/contacts", params=params, data=data))
+            self._ptr = 0
+        else:
+            params = {
+                "action": "all",
+                "columns": "1,20",
+                "folder": self._config["addressbook"],
+                "sort": 502,  # last name
+                "order": "asc",
+            }
+            self._contacts = list(self.ox.get("/contacts", params=params))
+            self._ptr = 0
+
+    def __iter__(self):
+        self._ptr = 0
+        return self
+
+    def __next__(self):
+        if self._ptr < len(self._contacts):
+            contact = self.get(self._contacts[self._ptr])
+            self._ptr += 1
+            return contact
+        raise StopIteration
+
+    def __len__(self):
+        return len(self._contacts)
+
+    def add(self, contact):
+        """ Add a contact, and return it.
+
+            The returned contact has an ID and all the other server-side
+            fields, so it's best to discard the input contact. Recommended
+            use is thus:
+
+                contact = contacts.add(contact)
+
+        """
+        contact = contact.to_ox()
+        assert contact["folder_id"] in self.addressbooks
+        resp = self.ox.put("/contacts", params={"action": "new"}, data=contact)
+        return self.get((resp["id"], contact["folder_id"]))
+
+    def delete(self, contact):
+        """ Delete a contact. """
+        params = {
+            "action": "delete",
+            "timestamp": int(time.time() * 1000),  # needs a timestamp, _any_ timestamp m(
+        }
+        if isinstance(contact, Contact):
+            params["id"] = contact.id
+            data = {
+                "id": contact.id,
+                "folder": int(contact.addressbook),
+            }
+        elif isinstance(contact, dict):
+            params["id"] = contact["id"]
+            data = {
+                "id": contact["id"],
+                "folder": contact["folder_id"],
+            }
+        else:
+            assert len(contact) == 2, f"invalid contact: {contact}"
+            params["id"] = contact[0]
+            data = {
+                "id": contact[0],
+                "folder": contact[1],
+            }
+        self.ox.put("/contacts", params=params, data=[data])
+
+    def get(self, contact_id):
+        """ Get contact with given (id, folder). """
+        contact_id, folder_id = contact_id
+        resp = self.ox.get(
+            "/contacts",
+            params={"action": "get", "id": contact_id, "folder": folder_id},
+        )
+        return Contact.from_ox(resp)
