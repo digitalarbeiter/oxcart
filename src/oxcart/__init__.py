@@ -136,6 +136,7 @@ class Server:
         # https://documentation.open-xchange.com/7.10.3/middleware/login_and_sessions/session_lifecycle.html
         self.debug = print if debug else nop
         self.info = print if info else self.debug
+        self.user = username
         self._base_url = base_url
         self._session_id = None
         self._session = requests.Session()
@@ -524,7 +525,7 @@ class Appointment: # pylint: disable=too-many-instance-attributes
         #    "recurrence_id":10,
         #    "recurrence_start":"1656633600000",
         #}
-        timezone = resp["timezone"]
+        timezone = resp.get("timezone", "UTC")
         start = ox_timestamp_to_datetime(resp["start_date"], timezone)
         end = ox_timestamp_to_datetime(resp["end_date"], timezone)
         appointment = Appointment(
