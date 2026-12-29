@@ -14,6 +14,11 @@ import pytz
 import oxcart
 
 
+def clense(s):
+    """ Strip weird characters. TODO: should use unicode? """
+    return "".join(c for c in s if ord(c) < 10000)
+
+
 def date_time(date_time_input):
     """ Try to convert whatever we get into a datetime. """
     if isinstance(date_time_input, datetime.datetime):
@@ -179,12 +184,12 @@ def paste_owa(ctx, folder, file, locale, list_locales, yes, timezone):
     """
     if list_locales:
         click.echo("Avaliable OWA locales:")
-        for locale in sorted(PARSE_OWA_HEADERS.keys()):
-            click.echo(f"    * {locale}")
+        for loc in sorted(PARSE_OWA_HEADERS.keys()):
+            click.echo(f"    * {loc}")
         return
 
     ox = ctx.obj["ox"]
-    contents = [line for line in file]
+    contents = [clense(line) for line in file]
     header = contents[0].strip()
     title, start_date, end_date, location = PARSE_OWA_HEADERS[locale](header)
     if len(contents) > 1 and contents[1].strip() != "":
@@ -225,7 +230,8 @@ def paste_office365_de(ctx, folder, file, locale, list_locales, yes, timezone):
         "en_US": "Series",
     }
     ox = ctx.obj["ox"]
-    contents = [line.strip() for line in file]
+    contents = [clense(line).strip() for line in file]
+    contents = [line for line in contents if line]
     title = contents[0]
     if locale == "de_DE":
         _weekday, start_day, start_time, end_time = re.match(
@@ -238,9 +244,9 @@ def paste_office365_de(ctx, folder, file, locale, list_locales, yes, timezone):
         # TODO: more date locales; even the German one is weird...
         raise ValueError(f"cannot handle dates for locale {locale}")
     if contents[2] == SERIES[locale]:
-        location = contents[3]
+        location = contents[3] if len(contents) > 3 else "(somewhere)"
     else:
-        location = contents[2]
+        location = contents[2] if len(contents) > 2 else "(somewhere)"
     notes = None
     create_appointment(ox, yes, folder, title, start_date, end_date, timezone, location, notes)
 
