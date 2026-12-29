@@ -42,8 +42,8 @@ def get_ox_server_params(ctx):
         "base_url": ctx.obj["server"],
         "debug": ctx.obj["debug"],
         #"verbose": ctx.obj["verbose"],
-        "username": os.environ.get("OX_USERNAME") or "schemitz@mailbox.org",
-        "password": os.environ.get("OX_PASSWORD") or codecs.decode("dhv7Knvq", "rot13"),
+        "username": os.environ.get("OX_USERNAME"),
+        "password": os.environ.get("OX_PASSWORD"),
     }
 
 
