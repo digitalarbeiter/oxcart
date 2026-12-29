@@ -1,17 +1,31 @@
 #!/usr/bin/env python3
-# pylint: disable=no-member,import-error,invalid-name
+# pylint: disable=no-member,import-error,invalid-name,line-too-long
 """OpenXchange command line client for contacts and calendar.
 """
 import codecs
 import datetime
 import os
 import re
+import stat
 
 import click
 import colorful as cf
 import pytz
 
 import oxcart
+
+
+def read_credentials():
+    """ Read credentials from config. """
+    token_path = os.environ.get("HOME") + "/.config/oxcart/token"
+    mode = stat.S_IMODE(os.stat(token_path).st_mode)
+    if mode != 0o600:
+        raise PermissionError(f"Token file must have permissions 0600: {token_path}")
+    with open(token_path, encoding="utf8") as token_file:
+        token = codecs.encode(token_file.read(), "rot13").strip()
+    username, _, password = token.partition("|")
+    return username, password
+
 
 
 def clense(s):
@@ -38,12 +52,13 @@ def date_time(date_time_input):
 
 def get_ox_server_params(ctx):
     """ OpenXchange server params. """
+    username, password = read_credentials()
     return {
         "base_url": ctx.obj["server"],
         "debug": ctx.obj["debug"],
         #"verbose": ctx.obj["verbose"],
-        "username": os.environ.get("OX_USERNAME"),
-        "password": os.environ.get("OX_PASSWORD"),
+        "username": username,
+        "password": password,
     }
 
 

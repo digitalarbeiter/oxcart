@@ -15,4 +15,7 @@ Then you can use
 
 for further information.
 
-Set your credentials in environment variables `OX_USERNAME` and `OX_PASSWORD`.
+Put your credentials (`username|password` in ROT13) in `~/.config/oxcart/token`,
+and make it user-only readable:
+
+    chmod 0600 ~/.config/oxcart/token
