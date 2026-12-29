@@ -21,6 +21,14 @@ def system_timezone():
     return open("/etc/timezone").read().strip()
 
 
+def ox_timestamp_to_datetime(ox_ts, timezone):
+    """ Convert OpenXchange timestamp (UTC, for some reason in milliseconds) to datetime
+        in the given timezone.
+    """
+    datetime = dt.datetime.fromtimestamp(ox_ts/1000, tz=pytz.utc)
+    return datetime.replace(tzinfo=pytz.timezone(timezone))
+
+
 class OXError(Exception):
     """Any OpenXchange error. """
     def __init__(self, user, url, *, post_data=None, response):
@@ -373,7 +381,7 @@ class OxRecurrence:
         return OxRecurrence(
             id=resp["id"],
             interval=OxRecurrenceInterval(resp["recurrence_type"]),
-            start=dt.datetime.fromtimestamp(int(resp["recurrence_start"])/1000, tz=dt.timezone.utc),  # FIXME is there pytz.utc?
+            start=ox_timestamp_to_datetime(resp["recurrence_start"], pytz.utc),  # FIXME local timezone?
             days=days,
         )
 
@@ -517,10 +525,8 @@ class Appointment: # pylint: disable=too-many-instance-attributes
         #    "recurrence_start":"1656633600000",
         #}
         timezone = resp["timezone"]
-        start = dt.datetime.fromtimestamp(resp["start_date"]/1000, tz=pytz.utc)
-        start = start.replace(tzinfo=pytz.timezone(timezone))
-        end = dt.datetime.fromtimestamp(resp["end_date"]/1000, tz=pytz.utc)
-        end = end.replace(tzinfo=pytz.timezone(timezone))
+        start = ox_timestamp_to_datetime(resp["start_date"], timezone)
+        end = ox_timestamp_to_datetime(resp["end_date"], timezone)
         appointment = Appointment(
             id=resp["id"],
             calendar=resp["folder_id"],
