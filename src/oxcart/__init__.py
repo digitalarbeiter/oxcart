@@ -1,7 +1,7 @@
 """
 oxcart OpenXchange Python client library.
 """
-# pylint: disable=invalid-name,fixme
+# pylint: disable=invalid-name,too-many-arguments,fixme
 
 from dataclasses import dataclass
 import datetime as dt
@@ -10,15 +10,52 @@ import json
 import time
 from typing import List
 import urllib
+from pathlib import Path
 
 import colorful as cf  # pylint: disable=import-error
 import pytz  # pylint: disable=import-error
 import requests
 
 
-def system_timezone():
-    """ Timezone as configured on this system. """
-    return open("/etc/timezone").read().strip()
+TIMEZONE = str(Path("/etc/localtime").resolve().relative_to("/usr/share/zoneinfo"))
+
+
+def date_time(date_time_input, tz=None):
+    """ Try to convert whatever we get into a datetime for OX.
+
+        OX has some weird timezone/displacement behaviour, see below.
+    """
+    if isinstance(date_time_input, dt.datetime):
+        when = date_time_input
+    elif isinstance(date_time_input, dt.date):
+        when = dt.datetime(date_time_input.year, date_time_input.month, date_time_input.day)
+    else:
+        when = None
+    if not when:
+        try:
+            when = dt.datetime.strptime(date_time_input, "%Y-%m-%dT%H:%M")
+        except:  # pylint: disable=bare-except
+            pass
+    if not when:
+        try:
+            when = dt.datetime.strptime(date_time_input, "%Y-%m-%d %H:%M")
+        except:  # pylint: disable=bare-except
+            pass
+    if not when:
+        when = dt.datetime.strptime(date_time_input, "%Y-%m-%d")
+    if not when:
+        raise ValueError(f"unrecognized date/time: {date_time_input}")
+    # Time zones with OX are weird. Even when given the time zone for start and
+    # end time, we have to adjust start and end time by the offset of the time
+    # zone against UTC. The OX docs are a bit thin here; I just tinkered with
+    # the OX API until it seemed to work :-/
+    # See section 3. in the docs:
+    # https://documentation.open-xchange.com/components/middleware/http/7.10.1/index.html
+    if not tz:
+        tz = pytz.timezone(TIMEZONE)
+    time_displacement = pytz.utc.localize(when) - tz.localize(when)
+    when = when + time_displacement
+    return tz.localize(when) if tz else when
 
 
 def ox_timestamp_to_datetime(ox_ts, timezone):
@@ -383,6 +420,7 @@ class OxRecurrence:
             id=resp["id"],
             interval=OxRecurrenceInterval(resp["recurrence_type"]),
             start=ox_timestamp_to_datetime(resp["recurrence_start"], pytz.utc),  # FIXME local timezone?
+            end=None,  # FIXME depends on interval?
             days=days,
         )
 
@@ -466,7 +504,7 @@ class Appointment: # pylint: disable=too-many-instance-attributes
         self.calendar = calendar
         self.start = start
         self.end = end
-        self.timezone = timezone or system_timezone()
+        self.timezone = timezone or TIMEZONE
         self.entire_day = entire_day
         self.location = location
         self.notes = notes
