@@ -190,10 +190,10 @@ class Server:
             }
         )
         # response looks like this (plus some cookies): {
-        #     "session":"f0fb8c2565cf46edbb4c728072a98187",
-        #     "user":"schemitz@mailbox.org",
+        #     "session":"f0fb8c259123468dbb4c728072a98187",
+        #     "user":"somebody@mailbox.org",
         #     "user_id":3,
-        #     "context_id":7667555,
+        #     "context_id":7612344,
         #     "locale":"de_DE",
         # }
         assert resp["user"] == username, f"Wrong user: {resp}"

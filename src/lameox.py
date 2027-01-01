@@ -120,8 +120,8 @@ def search(ctx, pattern):
 @click.option("--calendar", help="calendar for the appointment (default: first cal. folder)", type=int, default=None, prompt=True)
 @click.option("--start", help="start date of the appointment", type=oxcart.date_time, required=True, prompt=True)
 @click.option("--end", help="end date of the appointment", type=oxcart.date_time, required=True, prompt=True)
-@click.option("--timezone", help="time zone for appointment date/time (default: system tz)", type=pytz_timezone, default=None)
-@click.option("--yes/-y", help="auto-create appointment without confirmation prompt", is_flag=True)
+@click.option("--timezone", help="time zone for appointment date/time (e.g. Europe/Berlin, default: system tz)", type=pytz_timezone, default=None)
+@click.option("--yes/-y", help="create appointment without confirmation prompt", is_flag=True)
 @click.pass_context
 def create(ctx, title, start, end, location, notes, timezone, calendar, yes):  # pylint: disable=too-many-arguments,too-many-positional-arguments,redefined-outer-name
     """ Create an appointment. """
@@ -141,17 +141,16 @@ def create(ctx, title, start, end, location, notes, timezone, calendar, yes):  #
 
 @calendar.command()
 @click.option("--calendar", help="calendar for the appointment (default: first cal. folder)", type=int, default=None)
-@click.option("--timezone", help="time zone for appointment date/time (default: system tz)", type=pytz_timezone, default=None)
-@click.option("--yes/-y", help="auto-create appointment without confirmation prompt", is_flag=True)
+@click.option("--timezone", help="time zone for appointment date/time (e.g. Europe/Berlin, default: system tz)", type=pytz_timezone, default=None)
+@click.option("--yes/-y", help="create appointment without confirmation prompt", is_flag=True)
 @click.argument("file", type=click.File())
 @click.pass_context
 def paste_owa_de(ctx, calendar, timezone, yes, file):  # pylint: disable=too-many-locals,redefined-outer-name
-    """ Create an appointment from OWA copy/paste.
+    """ Create an appointment from OWA (German locale) copy/paste.
 
-        To parse the OWA header, the locale is needed to recognize the dates.
-        Currently there's only a parser for German OWA settings (leading weekday,
-        mm.dd.yyyy date format, 24h clock). To extend, write a header parser for
-        the desired locale, and put it into PARSE_OWA_HEADERS.
+        Example:
+
+        Daily Do 28.07.2022 10:30 - 11:00Gather Team-Tisch
     """
     ox = ctx.obj["ox"]
     contents = [clense(line) for line in file]
@@ -186,25 +185,23 @@ def paste_owa_de(ctx, calendar, timezone, yes, file):  # pylint: disable=too-man
 
 @calendar.command()
 @click.option("--calendar", help="calendar for the appointment (default: first cal. folder)", type=int, default=None)
-@click.option("--timezone", help="time zone for appointment date/time (default: system tz)", type=pytz_timezone, default=None)
-@click.option("--yes/-y", help="auto-create appointment without confirmation prompt", is_flag=True)
+@click.option("--timezone", help="time zone for appointment date/time (e.g. Europe/Berlin, default: system tz)", type=pytz_timezone, default=None)
+@click.option("--yes/-y", help="create appointment without confirmation prompt", is_flag=True)
 @click.argument("file", type=click.File())
 @click.pass_context
 def paste_office365_de(ctx, calendar, timezone, yes, file):  # pylint: disable=too-many-locals,redefined-outer-name
-    """ Create an appointment from Office 365 copy/paste.
+    """ Create an appointment from Office 365 (German locale) copy/paste.
 
-        To parse the Office 365 header, the locale is needed to recognize the dates.
-
-        German examples:
+        Examples:
 
         Follow-Up: APIv2-Abschaltung
         Do, 2022-08-25 14:00 – 15:00
-        https://solute.whereby.com/ausu
+        https://example.whereby.com/somewhere
 
         Team-Connection
         Fr, 2022-08-26 13:30 – 14:00
         Serie
-        https://solute.whereby.com/ausu
+        https://example.whereby.com/else
     """
     contents = [clense(line).strip() for line in file]
     contents = [line for line in contents if line]
